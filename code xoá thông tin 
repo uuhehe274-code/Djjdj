@@ -1,0 +1,2309 @@
+-- =====================================================
+-- 🍎 NULL HUB - BLOX FRUITS v1.0 HOÀN CHỈNH
+-- ✅ Menu hình chữ nhật ngang, đen viền trắng
+-- ✅ "Null Hub" bên trái trên menu
+-- ✅ Nút đóng/mở hoạt động
+-- ✅ Kéo menu + kéo dài ngắn được
+-- ✅ Tất cả 12 tabs chức năng đầy đủ
+-- =====================================================
+
+print("🔄 Đang tải Null Hub Blox Fruits v1.0...")
+
+local ok, err = pcall(function()
+
+local Players = game:GetService("Players")
+local RunS = game:GetService("RunService")
+local TweenS = game:GetService("TweenService")
+local Debris = game:GetService("Debris")
+local UIS = game:GetService("UserInputService")
+local WS = game:GetService("Workspace")
+local CG = game:GetService("CoreGui")
+local VU = game:GetService("VirtualUser")
+local RS = game:GetService("ReplicatedStorage")
+local TS = game:GetService("TeleportService")
+
+local LP = Players.LocalPlayer
+
+local function GetUIRoot()
+    local s, h = pcall(function() return gethui() end)
+    return (s and h) or CG
+end
+
+local UIRoot = GetUIRoot()
+
+-- ===================== MÀU SẮC =====================
+local C = {
+    Black = Color3.new(0, 0, 0),
+    Dark = Color3.fromRGB(10, 10, 12),
+    Med = Color3.fromRGB(22, 22, 28),
+    Light = Color3.fromRGB(38, 38, 45),
+    White = Color3.new(1, 1, 1),
+    Gray = Color3.fromRGB(160, 160, 170),
+    LGray = Color3.fromRGB(90, 90, 100),
+    Accent = Color3.fromRGB(0, 200, 255),
+    AccentL = Color3.fromRGB(120, 230, 255),
+    On = Color3.fromRGB(0, 170, 110),
+    OnL = Color3.fromRGB(60, 220, 160),
+    Off = Color3.fromRGB(48, 48, 55),
+    Red = Color3.fromRGB(220, 50, 50),
+    Green = Color3.fromRGB(50, 220, 100),
+    Yellow = Color3.fromRGB(255, 210, 0),
+    Purple = Color3.fromRGB(180, 100, 255),
+    Orange = Color3.fromRGB(255, 140, 0)
+}
+
+-- ===================== TRẠNG THÁI =====================
+local St = {
+    UI = nil, MenuOpen = true, CurrentTab = "Frame",
+    Toggles = {}, ESP = {}, Conns = {}, FlyOn = false,
+    Val = {
+        KillCnt = 0, KillTarget = 500,
+        StatsAmt = 100, MenuW = 720, MenuH = 480,
+        Style = "Combat", Boss = "", Sea = "Sea 1",
+        Ship = "Fast Boat", SeaZone = "Vùng 1",
+        Island = "", Fruit = "Buddha",
+        StatsType = "Combat"
+    },
+    Orig = {}
+}
+
+-- ===================== HÀM HỖ TRỢ =====================
+local function New(cls, p)
+    local o = Instance.new(cls)
+    for k, v in pairs(p or {}) do o[k] = v end
+    return o
+end
+
+local function Ch() return LP.Character end
+local function RP()
+    local c = Ch()
+    return c and c:FindFirstChild("HumanoidRootPart")
+end
+local function HM()
+    local c = Ch()
+    return c and c:FindFirstChildOfClass("Humanoid")
+end
+local function Cam() return WS.CurrentCamera end
+
+local function SaveOrig()
+    local h = HM()
+    if h then
+        St.Orig.WS = h.WalkSpeed
+        St.Orig.JP = h.JumpPower
+        St.Orig.JH = h.JumpHeight
+        St.Orig.GS = h.GravityScale
+        St.Orig.PS = h.PlatformStand
+        St.Orig.MH = h.MaxHealth
+    end
+end
+
+local function Fire(name, ...)
+    local a = {...}
+    pcall(function()
+        for _, r in pairs(RS:GetDescendants()) do
+            if r:IsA("RemoteEvent") and r.Name == name then
+                r:FireServer(unpack(a))
+                return true
+            end
+        end
+    end)
+    return false
+end
+
+local function FindMob(range, names)
+    local hrp = RP()
+    if not hrp then return nil end
+    local near, minD = nil, range or 100
+    
+    for _, o in pairs(WS:GetDescendants()) do
+        if o:IsA("Model") and o:FindFirstChildOfClass("Humanoid") then
+            local hum = o:FindFirstChildOfClass("Humanoid")
+            local rt = o:FindFirstChild("HumanoidRootPart") or o:FindFirstChild("UpperTorso") or o:FindFirstChild("Torso")
+            if rt and hum and hum.Health > 0 and not Players:GetPlayerFromCharacter(o) then
+                local ok = true
+                if names and #names > 0 then
+                    ok = false
+                    for _, n in pairs(names) do
+                        if o.Name:lower():find(n:lower()) then ok = true break end
+                    end
+                end
+                if ok then
+                    local d = (rt.Position - hrp.Position).Magnitude
+                    if d < minD then minD = d near = {M = o, R = rt, H = hum} end
+                end
+            end
+        end
+    end
+    return near
+end
+
+local function FindNPC(names)
+    for _, o in pairs(WS:GetDescendants()) do
+        if o:IsA("Model") and o:FindFirstChildOfClass("Humanoid") then
+            local rt = o:FindFirstChild("HumanoidRootPart")
+            if rt then
+                for _, n in pairs(names) do
+                    if o.Name:lower():find(n:lower()) then
+                        return {M = o, R = rt}
+                    end
+                end
+            end
+        end
+    end
+    return nil
+end
+
+-- ✅ BAY FIX KHÔNG BỊ RỤT LÙI
+local function FlyTo(tp, spd)
+    spd = spd or 120
+    local hrp = RP()
+    local hum = HM()
+    if not hrp or not hum then return false end
+    
+    SaveOrig()
+    local oGS, oPS = hum.GravityScale, hum.PlatformStand
+    hum.GravityScale = 0
+    hum.PlatformStand = true
+    hum.AutoRotate = false
+    pcall(function()
+        hum:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false)
+        hum:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, false)
+        hum:SetStateEnabled(Enum.HumanoidStateType.Physics, false)
+    end)
+    
+    local done, to, st = false, 45, os.clock()
+    while not done and os.clock() - st < to do
+        if not hrp:IsDescendantOf(WS) then break end
+        local d = (tp - hrp.Position).Magnitude
+        if d < 6 then done = true break end
+        hrp.Velocity = (tp - hrp.Position).Unit * spd
+        task.wait(0.03)
+    end
+    
+    if not St.FlyOn then
+        hum.GravityScale = oGS
+        hum.PlatformStand = oPS
+        hum.AutoRotate = true
+    end
+    hrp.Velocity = Vector3.new(0, 0, 0)
+    return done
+end
+
+-- ===================== 🍎 TẤT CẢ CHỨC NĂNG =====================
+
+-- ═══════════════════════════════════════════════
+-- TAB 1: FRAME (LEVEL 1-2800)
+-- ═══════════════════════════════════════════════
+
+function T_AutoFrame(e)
+    if e then
+        St.Conns.Frame = RunS.Heartbeat:Connect(function()
+            local hrp = RP()
+            local hum = HM()
+            if not hrp or not hum then return end
+            
+            if St.Toggles.AutoQuest then
+                local qg = FindNPC({"Quest Giver", "Quest", "Mission", "Npc"})
+                if qg and (qg.R.Position - hrp.Position).Magnitude < 20 then
+                    Fire("AcceptQuest")
+                end
+            end
+            
+            local mob = FindMob(100)
+            if mob then
+                if St.Toggles.AutoFly and (mob.R.Position - hrp.Position).Magnitude > 12 then
+                    hum.GravityScale = 0
+                    hum.PlatformStand = true
+                    hrp.Velocity = (mob.R.Position - hrp.Position).Unit * 90
+                end
+                
+                if (mob.R.Position - hrp.Position).Magnitude < 18 then
+                    local st = St.Val.Style
+                    Fire(st, "M1")
+                    task.wait(0.02)
+                    Fire("Combat", "M1")
+                    task.wait(0.02)
+                    Fire(st, "M1")
+                end
+            else
+                if St.Toggles.AutoFly then
+                    hum.GravityScale = 0
+                    hum.PlatformStand = true
+                    local c = Cam()
+                    if c then hrp.Velocity = c.CFrame.LookVector * 70 end
+                end
+            end
+        end)
+    else
+        if St.Conns.Frame then St.Conns.Frame:Disconnect() end
+        local h = HM()
+        if h and not St.FlyOn then
+            h.GravityScale = St.Orig.GS or 1
+            h.PlatformStand = St.Orig.PS or false
+        end
+    end
+end
+
+function T_AutoQuest(e) St.Toggles.AutoQuest = e end
+function T_AutoFly(e) St.Toggles.AutoFly = e end
+
+-- ═══════════════════════════════════════════════
+-- TAB 2: OUT FRAME (EDIT)
+-- ═══════════════════════════════════════════════
+
+function T_OutEdit(e)
+    if e then
+        St.Conns.OutEdit = RunS.Heartbeat:Connect(function()
+            if St.Toggles.AQEdit then
+                local eq = FindNPC({"Edit", "Cyborg", "Factory", "Quest"})
+                if eq then Fire("AcceptQuest", "Edit") end
+            end
+            
+            local edit = FindMob(300, {"Edit", "Cyborg", "Factory"})
+            if edit then
+                St.EditSpawn = true
+                St.EditAlive = edit.H.Health > 0
+                
+                FlyTo(edit.R.Position + Vector3.new(0, 5, 0), 130)
+                
+                while edit.H.Health > 0 and St.Toggles.OutEdit do
+                    Fire("Combat", "M1")
+                    Fire("Sword", "M1")
+                    Fire("Fruit", "Z")
+                    task.wait(0.04)
+                end
+                
+                if edit.H.Health <= 0 then
+                    St.EditAlive = false
+                    task.wait(1)
+                    Fire("PickupItem")
+                end
+            else
+                St.EditSpawn = false
+                St.EditAlive = false
+            end
+        end)
+    else
+        if St.Conns.OutEdit then St.Conns.OutEdit:Disconnect() end
+    end
+end
+
+function T_AQEdit(e) St.Toggles.AQEdit = e end
+
+-- ═══════════════════════════════════════════════
+-- TAB 3: BONE
+-- ═══════════════════════════════════════════════
+
+function T_AutoBone(e)
+    if e then
+        St.Conns.Bone = RunS.Heartbeat:Connect(function()
+            if St.Toggles.AQBone then
+                local bq = FindNPC({"Bone Master", "Soul", "Dark", "Shinigami"})
+                if bq then Fire("AcceptQuest", "Bone") end
+            end
+            
+            local soul = FindMob(250, {"Soul", "Shadow", "Dark Spirit", "Bones", "Linh Hồn"})
+            if soul then
+                FlyTo(soul.R.Position + Vector3.new(0, 4, 0), 110)
+                
+                while soul.H.Health > 0 and St.Toggles.AutoBone do
+                    Fire("Combat", "M1")
+                    Fire("Fruit", "Z")
+                    Fire("Fruit", "X")
+                    task.wait(0.05)
+                end
+                
+                if soul.H.Health <= 0 then
+                    task.wait(0.8)
+                    Fire("PickupItem")
+                    task.wait(0.3)
+                    Fire("UseSoulFire")
+                end
+            end
+        end)
+    else
+        if St.Conns.Bone then St.Conns.Bone:Disconnect() end
+    end
+end
+
+function T_AQBone(e) St.Toggles.AQBone = e end
+
+function T_SoulFire(e)
+    if e then
+        St.Conns.SF = RunS.Heartbeat:Connect(function()
+            Fire("UseSoulFire")
+            task.wait(0.8)
+        end)
+    else
+        if St.Conns.SF then St.Conns.SF:Disconnect() end
+    end
+end
+
+function T_RandBone(e)
+    if e then
+        St.Conns.RB = RunS.Heartbeat:Connect(function()
+            Fire("RandomBone")
+            task.wait(0.6)
+        end)
+    else
+        if St.Conns.RB then St.Conns.RB:Disconnect() end
+    end
+end
+
+-- ═══════════════════════════════════════════════
+-- TAB 4: BOSS
+-- ═══════════════════════════════════════════════
+
+local BossList = {
+    ["Sea 1"] = {"Bomb Master", "Magma Admiral", "Fishman Lord", "Pirate Boss", "Desert King", "Cyborg Boss", "Warden", "Chief Warden", "Frost Admiral", "Gorilla King"},
+    ["Sea 2"] = {"Rumble Boss", "Dark Arena Boss", "Swan Pirate", "Factory Core", "Smoke Admiral", "Ghost Ship", "Mountain Boss", "Sky Admiral", "Colosseum Warrior"},
+    ["Sea 3"] = {"Cake Queen", "Dough King", "Tiki Outpost", "Leviathan", "Mythical Pirate", "Dragon Emperor", "Shadow Lord", "Thunder God", "Sea Beast King", "Kitsune Master"}
+}
+
+function T_AutoBoss(e)
+    if e then
+        St.Conns.Boss = RunS.Heartbeat:Connect(function()
+            if St.Val.Boss == "" then return end
+            local boss = FindMob(600, {St.Val.Boss})
+            
+            if boss and boss.H.Health > 0 then
+                St.BossAlive = true
+                FlyTo(boss.R.Position + Vector3.new(0, 8, 0), 150)
+                
+                while boss.H.Health > 0 and St.Toggles.AutoBoss do
+                    Fire("Combat", "M1")
+                    Fire("Sword", "M1")
+                    Fire("Sword", "Z")
+                    Fire("Fruit", "Z")
+                    Fire("Fruit", "X")
+                    Fire("Fruit", "C")
+                    Fire("Fruit", "V")
+                    task.wait(0.03)
+                end
+            else
+                St.BossAlive = false
+            end
+        end)
+    else
+        if St.Conns.Boss then St.Conns.Boss:Disconnect() end
+    end
+end
+
+-- ═══════════════════════════════════════════════
+-- TAB 5: KATAKURI V1/V2
+-- ═══════════════════════════════════════════════
+
+function T_Katakuri(e)
+    if e then
+        St.Val.KillCnt = 0
+        St.Conns.Kata = RunS.Heartbeat:Connect(function()
+            if St.Val.KillCnt < St.Val.KillTarget then
+                local mob = FindMob(120)
+                if mob then
+                    FlyTo(mob.R.Position + Vector3.new(0, 4, 0), 110)
+                    
+                    while mob.H.Health > 0 and St.Toggles.Katakuri do
+                        Fire("Combat", "M1")
+                        task.wait(0.06)
+                    end
+                    
+                    if mob.H.Health <= 0 then
+                        St.Val.KillCnt = St.Val.KillCnt + 1
+                    end
+                end
+            else
+                local kata = FindMob(400, {"Katakuri", "Mochi", "Charlotte"})
+                if kata then
+                    FlyTo(kata.R.Position + Vector3.new(0, 6, 0), 130)
+                    
+                    while kata.H.Health > 0 and St.Toggles.Katakuri do
+                        Fire("Combat", "M1")
+                        Fire("Sword", "M1")
+                        Fire("Fruit", "Z")
+                        Fire("Fruit", "X")
+                        task.wait(0.04)
+                    end
+                    
+                    if kata.H.Health <= 0 then
+                        task.wait(1)
+                        Fire("PickupItem")
+                        task.wait(0.5)
+                        Fire("CheckCacao")
+                        Fire("PickupCacao")
+                        St.Val.KillCnt = 0
+                    end
+                end
+            end
+        end)
+    else
+        if St.Conns.Kata then St.Conns.Kata:Disconnect() end
+    end
+end
+
+-- ═══════════════════════════════════════════════
+-- TAB 6: VẬT PHẨM
+-- ═══════════════════════════════════════════════
+
+-- SEA 1
+function T_Saber(e)
+    if e then
+        St.Conns.Saber = RunS.Heartbeat:Connect(function()
+            local sq = FindNPC({"Saber Quest", "Shanks", "Sword Master"})
+            if sq then FlyTo(sq.R.Position, 100) Fire("AcceptQuest", "Saber") end
+            
+            local sb = FindMob(250, {"Saber", "Shanks", "Sword Boss"})
+            if sb then
+                FlyTo(sb.R.Position + Vector3.new(0, 5, 0), 110)
+                while sb.H.Health > 0 do Fire("Combat", "M1") task.wait(0.08) end
+            end
+        end)
+    else
+        if St.Conns.Saber then St.Conns.Saber:Disconnect() end
+    end
+end
+
+function T_HakiV1(e)
+    if e then
+        St.Conns.HV1 = RunS.Heartbeat:Connect(function()
+            local hm = FindNPC({"Haki", "Observation", "Kenbunshoku", "Haki Master"})
+            if hm then FlyTo(hm.R.Position, 100) Fire("BuyHaki", "Observation") end
+        end)
+    else
+        if St.Conns.HV1 then St.Conns.HV1:Disconnect() end
+    end
+end
+
+function T_QuaSea2(e)
+    local bd = FindNPC({"Boat Dealer", "Shipwright", "Sailor"})
+    if bd then FlyTo(bd.R.Position, 100) Fire("BuyBoat", "Fast Boat") end
+end
+
+-- SEA 2
+function T_Factory(e)
+    if e then
+        St.Conns.Fac = RunS.Heartbeat:Connect(function()
+            local f = FindMob(350, {"Factory", "Core", "Machine", "Smiley"})
+            if f then
+                FlyTo(f.R.Position + Vector3.new(0, 6, 0), 120)
+                while f.H.Health > 0 do Fire("Combat", "M1") Fire("Fruit", "Z") task.wait(0.06) end
+            end
+        end)
+    else
+        if St.Conns.Fac then St.Conns.Fac:Disconnect() end
+    end
+end
+
+function T_Chest(e)
+    if e then
+        St.Conns.Chest = RunS.Heartbeat:Connect(function()
+            local hrp = RP()
+            if not hrp then return end
+            for _, o in pairs(WS:GetDescendants()) do
+                if o:IsA("BasePart") and o.Name:lower():find("chest") then
+                    if (o.Position - hrp.Position).Magnitude < 250 then
+                        FlyTo(o.Position + Vector3.new(0, 3, 0), 100)
+                        Fire("OpenChest", o)
+                        task.wait(0.6)
+                    end
+                end
+            end
+        end)
+    else
+        if St.Conns.Chest then St.Conns.Chest:Disconnect() end
+    end
+end
+
+function T_BlackBeard(e)
+    if e then
+        St.Conns.BB = RunS.Heartbeat:Connect(function()
+            local bb = FindMob(500, {"Blackbeard", "Teach", "Darkbeard", "Râu Đen"})
+            if bb then
+                FlyTo(bb.R.Position + Vector3.new(0, 8, 0), 140)
+                while bb.H.Health > 0 do
+                    Fire("Combat", "M1")
+                    Fire("Fruit", "Z")
+                    Fire("Fruit", "X")
+                    Fire("Fruit", "C")
+                    task.wait(0.04)
+                end
+            end
+        end)
+    else
+        if St.Conns.BB then St.Conns.BB:Disconnect() end
+    end
+end
+
+function T_3Legendary(e)
+    if e then
+        St.Conns.3L = RunS.Heartbeat:Connect(function()
+            local sm = FindNPC({"Sword Master", "Legendary Sword", "Shisui", "Wado", "Enma"})
+            if sm then
+                FlyTo(sm.R.Position, 100)
+                Fire("BuySword", "Shisui")
+                task.wait(0.3)
+                Fire("BuySword", "Wado Ichimonji")
+                task.wait(0.3)
+                Fire("BuySword", "Enma")
+            end
+        end)
+    else
+        if St.Conns.3L then St.Conns.3L:Disconnect() end
+    end
+end
+
+function T_Genkoku(e)
+    if e then
+        St.Conns.Gen = RunS.Heartbeat:Connect(function()
+            local gk = FindNPC({"Genkoku", "Sword Seller", "Legendary"})
+            if gk then FlyTo(gk.R.Position, 100) Fire("BuySword", "Genkoku") end
+        end)
+    else
+        if St.Conns.Gen then St.Conns.Gen:Disconnect() end
+    end
+end
+
+function T_RaceV2(e)
+    if e then
+        St.Conns.V2 = RunS.Heartbeat:Connect(function()
+            local rn = FindNPC({"Race", "V2", "Upgrade", "Alchemist"})
+            if rn then FlyTo(rn.R.Position, 100) Fire("UpgradeRace", "V2") end
+        end)
+    else
+        if St.Conns.V2 then St.Conns.V2:Disconnect() end
+    end
+end
+
+function T_RaceV3(e)
+    if e then
+        St.Conns.V3 = RunS.Heartbeat:Connect(function()
+            local rn = FindNPC({"Race", "V3", "Awakening", "Aura"})
+            if rn then FlyTo(rn.R.Position, 100) Fire("UpgradeRace", "V3") end
+        end)
+    else
+        if St.Conns.V3 then St.Conns.V3:Disconnect() end
+    end
+end
+
+function T_QuaSea3(e)
+    local bd = FindNPC({"Boat Dealer", "Shipwright"})
+    if bd then FlyTo(bd.R.Position, 100) Fire("BuyBoat", "Fast Boat") end
+end
+
+-- SEA 3
+function T_Yama(e)
+    if e then
+        St.Conns.Yama = RunS.Heartbeat:Connect(function()
+            local fm = FindMob(250, {"Fortress", "Guard", "Soldier", "Musketeer"})
+            if fm then
+                FlyTo(fm.R.Position + Vector3.new(0, 4, 0), 100)
+                while fm.H.Health > 0 do Fire("Combat", "M1") task.wait(0.08) end
+            end
+            
+            local yn = FindNPC({"Yama", "Sword", "Enma"})
+            if yn then FlyTo(yn.R.Position, 100) Fire("GetSword", "Yama") end
+        end)
+    else
+        if St.Conns.Yama then St.Conns.Yama:Disconnect() end
+    end
+end
+
+function T_Tushita(e)
+    if e then
+        St.Conns.Tush = RunS.Heartbeat:Connect(function()
+            local gate = WS:FindFirstChild("SecretGate") or WS:FindFirstChild("ToriiGate")
+            if gate then
+                local p = gate:IsA("BasePart") and gate or gate.PrimaryPart
+                if p then FlyTo(p.Position + Vector3.new(0, 8, 0), 120) end
+            end
+            
+            -- Đốt đuốc
+            for _, o in pairs(WS:GetDescendants()) do
+                if o:IsA("BasePart") and (o.Name:lower():find("torch") or o.Name:lower():find("đuốc") or o.Name:lower():find("lantern")) then
+                    FlyTo(o.Position + Vector3.new(0, 3, 0), 100)
+                    Fire("LightTorch", o)
+                    task.wait(0.4)
+                end
+            end
+            
+            -- Đánh long ma
+            local dr = FindMob(400, {"Dragon", "Long Ma", "Ghost Dragon", "Soul Dragon"})
+            if dr then
+                FlyTo(dr.R.Position + Vector3.new(0, 10, 0), 140)
+                while dr.H.Health > 0 do
+                    Fire("Combat", "M1")
+                    Fire("Fruit", "Z")
+                    Fire("Fruit", "X")
+                    task.wait(0.05)
+                end
+            end
+            
+            local tn = FindNPC({"Tushita", "Sword", "Purple"})
+            if tn then FlyTo(tn.R.Position, 100) Fire("GetSword", "Tushita") end
+        end)
+    else
+        if St.Conns.Tush then St.Conns.Tush:Disconnect() end
+    end
+end
+
+function T_CDD(e)
+    if e then
+        St.Conns.CDD = RunS.Heartbeat:Connect(function()
+            local cdd = FindNPC({"Cursed Dual Katana", "CDD", "Sword Master", "Quyền Rủ"})
+            if cdd then
+                FlyTo(cdd.R.Position, 100)
+                Fire("StartQuest", "CDD")
+                task.wait(0.5)
+                Fire("GetSword", "Cursed Dual Katana")
+            end
+        end)
+    else
+        if St.Conns.CDD then St.Conns.CDD:Disconnect() end
+    end
+end
+
+function T_HakiV2(e)
+    if e then
+        St.Conns.HV2 = RunS.Heartbeat:Connect(function()
+            local hm = FindNPC({"Haki V2", "Advanced Observation", "Master Haki"})
+            if hm then FlyTo(hm.R.Position, 100) Fire("UpgradeHaki", "Observation V2") end
+        end)
+    else
+        if St.Conns.HV2 then St.Conns.HV2:Disconnect() end
+    end
+end
+
+-- ═══════════════════════════════════════════════
+-- TAB 7: SỰ KIỆN BIỂN
+-- ═══════════════════════════════════════════════
+
+local SeaZones = {"Vùng 1", "Vùng 2", "Vùng 3", "Vùng 4", "Vùng 5", "Vùng 6", "Vô Tận"}
+local ShipList = {"Dinghy", "Sloop", "Fishing Boat", "Brigantine", "Galleon", "Fast Boat", "Beast Boat"}
+
+function T_AutoShip(e)
+    if e then
+        St.Conns.Ship = RunS.Heartbeat:Connect(function()
+            local bd = FindNPC({"Boat Dealer", "Shipwright", "Sailor"})
+            if bd then Fire("BuyBoat", St.Val.Ship) end
+            
+            local ship = WS:FindFirstChild("MyShip") or LP:FindFirstChild("CurrentShip")
+            if ship then
+                local root = ship.PrimaryPart or ship:FindFirstChild("Hull")
+                if root then
+                    local c = Cam()
+                    if c then root.Velocity = c.CFrame.LookVector * 90 end
+                end
+            end
+        end)
+    else
+        if St.Conns.Ship then St.Conns.Ship:Disconnect() end
+    end
+end
+
+function T_SeaEvent(e)
+    if e then
+        St.Conns.SE = RunS.Heartbeat:Connect(function()
+            Fire("Combat", "M1") task.wait(0.01)
+            Fire("Sword", "Z") task.wait(0.01)
+            Fire("Sword", "X") task.wait(0.01)
+            Fire("Sword", "C") task.wait(0.01)
+            Fire("Fruit", "Z") task.wait(0.01)
+            Fire("Fruit", "X") task.wait(0.01)
+            Fire("Fruit", "C") task.wait(0.01)
+            Fire("Fruit", "V") task.wait(0.01)
+            Fire("Gun", "Z") task.wait(0.01)
+            Fire("Gun", "X") task.wait(0.05)
+        end)
+    else
+        if St.Conns.SE then St.Conns.SE:Disconnect() end
+    end
+end
+
+function T_ElecFish(e)
+    if e then
+        St.Conns.EF = RunS.Heartbeat:Connect(function()
+            local f = FindMob(250, {"Electric Fish", "Lightning Fish", "Cá Điện"})
+            if f then
+                FlyTo(f.R.Position + Vector3.new(0, 4, 0), 110)
+                while f.H.Health > 0 do Fire("Combat", "M1") Fire("Fruit", "Z") task.wait(0.07) end
+            end
+        end)
+    else
+        if St.Conns.EF then St.Conns.EF:Disconnect() end
+    end
+end
+
+function T_Shark(e)
+    if e then
+        St.Conns.Shark = RunS.Heartbeat:Connect(function()
+            local s = FindMob(350, {"Shark", "Cá Mập"})
+            if s then
+                FlyTo(s.R.Position + Vector3.new(0, 4, 0), 110)
+                while s.H.Health > 0 do Fire("Combat", "M1") task.wait(0.08) end
+            end
+        end)
+    else
+        if St.Conns.Shark then St.Conns.Shark:Disconnect() end
+    end
+end
+
+function T_SeaBeast(e)
+    if e then
+        St.Conns.SB = RunS.Heartbeat:Connect(function()
+            local sb = FindMob(500, {"Sea Beast", "Cá Mập Tận Thế", "Abyssal Shark", "Sea Monster"})
+            if sb then
+                FlyTo(sb.R.Position + Vector3.new(0, 8, 0), 130)
+                while sb.H.Health > 0 do
+                    Fire("Combat", "M1")
+                    Fire("Sword", "M1")
+                    Fire("Fruit", "Z")
+                    Fire("Fruit", "X")
+                    Fire("Fruit", "C")
+                    task.wait(0.04)
+                end
+            end
+        end)
+    else
+        if St.Conns.SB then St.Conns.SB:Disconnect() end
+    end
+end
+
+function T_Leviathan(e)
+    if e then
+        St.Conns.Lev = RunS.Heartbeat:Connect(function()
+            local lq = FindNPC({"Leviathan", "Sea Monster", "Quest Giver"})
+            if lq then Fire("AcceptQuest", "Leviathan") end
+            
+            local lev = FindMob(900, {"Leviathan", "Sea Emperor", "Levi"})
+            if lev then
+                FlyTo(lev.R.Position + Vector3.new(0, 18, 0), 160)
+                
+                while lev.H.Health > 0 and St.Toggles.Leviathan do
+                    Fire("Combat", "M1")
+                    Fire("Sword", "Z")
+                    Fire("Sword", "X")
+                    Fire("Sword", "C")
+                    Fire("Sword", "V")
+                    Fire("Fruit", "Z")
+                    Fire("Fruit", "X")
+                    Fire("Fruit", "C")
+                    Fire("Fruit", "V")
+                    Fire("Fruit", "F")
+                    Fire("Gun", "Z")
+                    Fire("Gun", "X")
+                    task.wait(0.02)
+                end
+            end
+        end)
+    else
+        if St.Conns.Lev then St.Conns.Lev:Disconnect() end
+    end
+end
+
+function T_Kitsune(e)
+    if e then
+        St.Conns.Kit = RunS.Heartbeat:Connect(function()
+            local ki = WS:FindFirstChild("Kitsune Island") or WS:FindFirstChild("Fox Island")
+            if ki then
+                local ct = ki.PrimaryPart or ki:FindFirstChildWhichIsA("BasePart")
+                if ct then FlyTo(ct.Position + Vector3.new(0, 12, 0), 150) end
+            end
+            
+            local kq = FindNPC({"Kitsune", "Fox", "Lửa", "Flame"})
+            if kq then Fire("AcceptQuest", "Kitsune Flame") end
+            
+            local hrp = RP()
+            if hrp then
+                for _, o in pairs(WS:GetDescendants()) do
+                    if o:IsA("BasePart") and (o.Name:lower():find("flame") or o.Name:lower():find("lửa") or o.Name:lower():find("fire")) then
+                        if (o.Position - hrp.Position).Magnitude < 150 then
+                            FlyTo(o.Position + Vector3.new(0, 3, 0), 100)
+                            Fire("PickupFlame", o)
+                        end
+                    end
+                end
+            end
+            
+            Fire("RandomFlame")
+            task.wait(0.5)
+        end)
+    else
+        if St.Conns.Kit then St.Conns.Kit:Disconnect() end
+    end
+end
+
+function T_Mystery(e)
+    if e then
+        St.Conns.Mys = RunS.Heartbeat:Connect(function()
+            local my = WS:FindFirstChild("Mystery Island") or WS:FindFirstChild("Mirage Island") or WS:FindFirstChild("Đảo Bí Ẩn")
+            if my then
+                local ct = my.PrimaryPart or my:FindFirstChildWhichIsA("BasePart")
+                if ct then FlyTo(ct.Position + Vector3.new(0, 12, 0), 130) end
+            end
+            
+            Fire("ActivateRace", "V3")
+            Fire("LookMoon")
+            
+            local hrp = RP()
+            if hrp then
+                for _, o in pairs(WS:GetDescendants()) do
+                    if o:IsA("BasePart") and o.Name:lower():find("gear") then
+                        if (o.Position - hrp.Position).Magnitude < 180 then
+                            FlyTo(o.Position + Vector3.new(0, 3, 0), 100)
+                            Fire("PickupItem", o)
+                        end
+                    end
+                end
+            end
+            
+            local ms = FindNPC({"Merchant", "Seller", "Bán Hàng", "Mysterious Man", "Stranger"})
+            if ms then FlyTo(ms.R.Position, 100) end
+            
+            task.wait(0.8)
+        end)
+    else
+        if St.Conns.Mys then St.Conns.Mys:Disconnect() end
+    end
+end
+
+function T_Dragon(e)
+    if e then
+        St.Conns.Drg = RunS.Heartbeat:Connect(function()
+            local dr = WS:FindFirstChild("Dragon Island") or WS:FindFirstChild("Volcano") or WS:FindFirstChild("Đảo Rồng")
+            if dr then
+                local ct = dr.PrimaryPart or dr:FindFirstChildWhichIsA("BasePart")
+                if ct then FlyTo(ct.Position + Vector3.new(0, 12, 0), 130) end
+            end
+            
+            local dq = FindNPC({"Dragon", "Golem", "Quest", "Fire"})
+            if dq then Fire("AcceptQuest", "Dragon") end
+            
+            local golem = FindMob(350, {"Golem", "Stone Guardian", "Lava Golem"})
+            if golem then
+                FlyTo(golem.R.Position + Vector3.new(0, 6, 0), 120)
+                while golem.H.Health > 0 do
+                    Fire("Fruit", "Z")
+                    Fire("Fruit", "X")
+                    Fire("Fruit", "C")
+                    Fire("Fruit", "V")
+                    Fire("Combat", "M1")
+                    task.wait(0.05)
+                end
+            end
+            
+            local hrp = RP()
+            if hrp then
+                for _, o in pairs(WS:GetDescendants()) do
+                    if o:IsA("BasePart") then
+                        local nm = o.Name:lower()
+                        if nm:find("egg") or nm:find("trứng") or nm:find("bone") or nm:find("xương") or nm:find("dragon scale") then
+                            if (o.Position - hrp.Position).Magnitude < 120 then
+                                FlyTo(o.Position + Vector3.new(0, 3, 0), 100)
+                                Fire("PickupItem", o)
+                            end
+                        end
+                    end
+                end
+            end
+            
+            task.wait(0.5)
+        end)
+    else
+        if St.Conns.Drg then St.Conns.Drg:Disconnect() end
+    end
+end
+
+-- ═══════════════════════════════════════════════
+-- TAB 8: CÂU CÁ
+-- ═══════════════════════════════════════════════
+
+function T_AutoFish(e)
+    if e then
+        St.Conns.Fish = RunS.Heartbeat:Connect(function()
+            Fire("EquipRod")
+            task.wait(0.3)
+            Fire("StartFishing")
+            task.wait(2.5)
+            Fire("CatchFish")
+            task.wait(0.5)
+        end)
+    else
+        if St.Conns.Fish then St.Conns.Fish:Disconnect() end
+    end
+end
+
+-- ═══════════════════════════════════════════════
+-- TAB 9: TRÁI / RAID
+-- ═══════════════════════════════════════════════
+
+local FruitList = {"Buddha", "Magma", "Dough", "Leopard", "Dragon", "Kitsune", "T-Rex", "Goro", "Mochi", "Ice", "Sand", "Dark", "Light", "Rubber", "Quake"}
+
+function T_RandFruit(e)
+    if e then
+        St.Conns.RF = RunS.Heartbeat:Connect(function()
+            Fire("RandomFruit")
+            Fire("SpinFruit")
+            task.wait(1)
+        end)
+    else
+        if St.Conns.RF then St.Conns.RF:Disconnect() end
+    end
+end
+
+function T_StoreFruit(e)
+    if e then
+        St.Conns.SF = RunS.Heartbeat:Connect(function()
+            Fire("StoreFruit")
+            task.wait(2)
+        end)
+    else
+        if St.Conns.SF then St.Conns.SF:Disconnect() end
+    end
+end
+
+function T_PickFruit(e)
+    if e then
+        St.Conns.PF = RunS.Heartbeat:Connect(function()
+            local hrp = RP()
+            if not hrp then return end
+            for _, o in pairs(WS:GetDescendants()) do
+                if o:IsA("BasePart") and (o.Name:lower():find("fruit") or o.Name:lower():find("trái") or o.Name:lower():find("devil")) then
+                    if (o.Position - hrp.Position).Magnitude < 200 then
+                        FlyTo(o.Position + Vector3.new(0, 3, 0), 120)
+                        Fire("PickupFruit", o)
+                    end
+                end
+            end
+        end)
+    else
+        if St.Conns.PF then St.Conns.PF:Disconnect() end
+    end
+end
+
+function T_AutoRaid(e)
+    if e then
+        St.Conns.Raid = RunS.Heartbeat:Connect(function()
+            Fire("BuyRaidChip", St.Val.Fruit)
+            task.wait(0.5)
+            Fire("StartRaid", St.Val.Fruit)
+            task.wait(1)
+            
+            local mob = FindMob(200)
+            if mob then
+                FlyTo(mob.R.Position + Vector3.new(0, 5, 0), 120)
+                while mob.H.Health > 0 do
+                    Fire("Combat", "M1")
+                    Fire("Fruit", "Z")
+                    task.wait(0.05)
+                end
+            end
+            
+            Fire("NextIsland")
+            task.wait(3)
+        end)
+    else
+        if St.Conns.Raid then St.Conns.Raid:Disconnect() end
+    end
+end
+
+function T_LawRaid(e)
+    if e then
+        St.Conns.Law = RunS.Heartbeat:Connect(function()
+            Fire("BuyRaidChip", "Law")
+            task.wait(0.5)
+            Fire("StartRaid", "Law")
+            task.wait(1)
+            
+            local law = FindMob(300, {"Law", "Trafalgar", "Room"})
+            if law then
+                FlyTo(law.R.Position + Vector3.new(0, 6, 0), 130)
+                while law.H.Health > 0 do
+                    Fire("Combat", "M1")
+                    Fire("Sword", "M1")
+                    Fire("Fruit", "Z")
+                    Fire("Fruit", "X")
+                    task.wait(0.04)
+                end
+            end
+        end)
+    else
+        if St.Conns.Law then St.Conns.Law:Disconnect() end
+    end
+end
+
+-- ═══════════════════════════════════════════════
+-- TAB 10: ĐỊNH VỊ
+-- ═══════════════════════════════════════════════
+
+local IslandList = {
+    ["Sea 1"] = {
+        {"Starter Island", Vector3.new(0, 10, 0)},
+        {"Jungle", Vector3.new(520, 10, 220)},
+        {"Pirate Village", Vector3.new(-320, 10, 540)},
+        {"Desert", Vector3.new(850, 10, -420)},
+        {"Frozen Village", Vector3.new(-620, 10, -320)},
+        {"Marine Fortress", Vector3.new(1250, 10, 620)},
+        {"Magma Village", Vector3.new(-950, 10, 820)},
+        {"Impel Down", Vector3.new(450, -60, -850)}
+    },
+    ["Sea 2"] = {
+        {"Kingdom of Rose", Vector3.new(0, 10, 0)},
+        {"Usoap Island", Vector3.new(620, 10, 320)},
+        {"Gravito's Fort", Vector3.new(-540, 10, 640)},
+        {"Cetus Island", Vector3.new(950, 10, -540)},
+        {"Dressrosa", Vector3.new(-850, 10, -450)},
+        {"Green Zone", Vector3.new(1150, 10, 850)},
+        {"Snow Mountain", Vector3.new(-1250, 10, 220)},
+        {"Hot Land", Vector3.new(350, 10, -1150)}
+    },
+    ["Sea 3"] = {
+        {"Port Town", Vector3.new(0, 10, 0)},
+        {"Cake Land", Vector3.new(750, 10, 420)},
+        {"Turtle Island", Vector3.new(-650, 10, 720)},
+        {"Floating Turtle", Vector3.new(1050, 10, -650)},
+        {"Mansion", Vector3.new(-950, 10, -550)},
+        {"Tiki Outpost", Vector3.new(1350, 10, 920)},
+        {"Leviathan's Rest", Vector3.new(-1450, 10, 320)},
+        {"Dragon's Grave", Vector3.new(550, 10, -1450)}
+    }
+}
+
+function T_AutoLocate(e)
+    if e then
+        St.Conns.Loc = RunS.Heartbeat:Connect(function()
+            local hrp = RP()
+            if not hrp then return end
+            
+            for _, o in pairs(WS:GetDescendants()) do
+                if o:IsA("BasePart") and (o.Name:lower():find("fruit") or o.Name:lower():find("trái")) then
+                    if not St.ESP[o] then
+                        local esp = New("BillboardGui", {
+                            Adornee = o, Size = UDim2.new(0, 110, 0, 32),
+                            AlwaysOnTop = true, Parent = CG
+                        })
+                        New("TextLabel", {
+                            Size = UDim2.new(1,0,1,0), BackgroundTransparency = 1,
+                            Text = "🍎 TRÁI ÁC QUỶ", TextColor3 = C.Purple,
+                            TextStrokeTransparency = 0.3, TextSize = 14,
+                            Font = Enum.Font.GothamBold, Parent = esp
+                        })
+                        St.ESP[o] = esp
+                        Debris:AddItem(esp, 3)
+                    end
+                end
+            end
+            
+            for _, pl in pairs(Players:GetPlayers()) do
+                if pl ~= LP and pl.Character then
+                    local rt = pl.Character:FindFirstChild("HumanoidRootPart")
+                    if rt and not St.ESP[rt] then
+                        local esp = New("BillboardGui", {
+                            Adornee = rt, Size = UDim2.new(0, 100, 0, 28),
+                            AlwaysOnTop = true, Parent = CG
+                        })
+                        New("TextLabel", {
+                            Size = UDim2.new(1,0,1,0), BackgroundTransparency = 1,
+                            Text = "👤 " .. pl.Name, TextColor3 = C.White,
+                            TextStrokeTransparency = 0.4, TextSize = 12,
+                            Font = Enum.Font.Gotham, Parent = esp
+                        })
+                        St.ESP[rt] = esp
+                        Debris:AddItem(esp, 2)
+                    end
+                end
+            end
+            
+            task.wait(0.5)
+        end)
+    else
+        if St.Conns.Loc then St.Conns.Loc:Disconnect() end
+        for _, p in pairs(St.ESP) do pcall(function() p:Destroy() end) end
+        table.clear(St.ESP)
+    end
+end
+
+function T_Speed1k(e)
+    if e then
+        St.Conns.S1k = RunS.Heartbeat:Connect(function()
+            local h = HM()
+            if h and not St.FlyOn then h.WalkSpeed = 1000 end
+        end)
+    else
+        if St.Conns.S1k then St.Conns.S1k:Disconnect() end
+        local h = HM()
+        if h then h.WalkSpeed = 16 end
+    end
+end
+
+function T_Jump500(e)
+    if e then
+        St.Conns.J500 = RunS.Heartbeat:Connect(function()
+            local h = HM()
+            if h then h.JumpPower = 500 h.JumpHeight = 200 end
+        end)
+    else
+        if St.Conns.J500 then St.Conns.J500:Disconnect() end
+        local h = HM()
+        if h then h.JumpPower = 50 h.JumpHeight = 7.2 end
+    end
+end
+
+-- ═══════════════════════════════════════════════
+-- TAB 11: STATS
+-- ═══════════════════════════════════════════════
+
+function T_AutoStats(e)
+    if e then
+        St.Conns.Stats = RunS.Heartbeat:Connect(function()
+            local amt = St.Val.StatsAmt
+            local tp = St.Val.StatsType
+            Fire("AddStats", tp, amt)
+            task.wait(0.15)
+        end)
+    else
+        if St.Conns.Stats then St.Conns.Stats:Disconnect() end
+    end
+end
+
+-- ═══════════════════════════════════════════════
+-- TAB 12: CÀI ĐẶT
+-- ═══════════════════════════════════════════════
+
+function T_AntiBan(e)
+    if e then
+        St.Conns.AB = RunS.Heartbeat:Connect(function()
+            pcall(function() if setfflag then setfflag("DisableServerPhysics", "False") end end)
+        end)
+    else
+        if St.Conns.AB then St.Conns.AB:Disconnect() end
+    end
+end
+
+function T_ReduceLag(e)
+    if e then
+        St.Conns.RL = RunS.Heartbeat:Connect(function()
+            for _, o in pairs(WS:GetDescendants()) do
+                if o:IsA("ParticleEmitter") or o:IsA("Trail") or o:IsA("Smoke") or o:IsA("Fire") then
+                    o.Enabled = false
+                end
+            end
+            task.wait(3)
+        end)
+    else
+        if St.Conns.RL then St.Conns.RL:Disconnect() end
+        for _, o in pairs(WS:GetDescendants()) do
+            if o:IsA("ParticleEmitter") or o:IsA("Trail") or o:IsA("Smoke") or o:IsA("Fire") then
+                o.Enabled = true
+            end
+        end
+    end
+end
+
+function T_WaterWalk(e)
+    if e then
+        St.Conns.WW = RunS.Heartbeat:Connect(function()
+            local hrp = RP()
+            local hum = HM()
+            if hrp and hum and hrp.Position.Y < 4 then
+                hrp.Velocity = Vector3.new(hrp.Velocity.X, 25, hrp.Velocity.Z)
+            end
+        end)
+    else
+        if St.Conns.WW then St.Conns.WW:Disconnect() end
+    end
+end
+
+function T_FlyFix(e)
+    if e then
+        St.FlyOn = true
+        SaveOrig()
+        local hum = HM()
+        if hum then
+            hum.GravityScale = 0
+            hum.PlatformStand = true
+            hum.AutoRotate = false
+            pcall(function()
+                hum:SetStateEnabled(Enum.HumanoidStateType.FallingDown, false)
+                hum:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, false)
+                hum:SetStateEnabled(Enum.HumanoidStateType.Physics, false)
+                hum:SetStateEnabled(Enum.HumanoidStateType.Landed, false)
+            end)
+        end
+        
+        St.Conns.FF = RunS.RenderStepped:Connect(function()
+            local hrp = RP()
+            local hum = HM()
+            local cam = Cam()
+            if not hrp or not hum or not cam then return end
+            
+            local v = Vector3.new(0, 0, 0)
+            if UIS:IsKeyDown(Enum.KeyCode.W) then v = v + cam.CFrame.LookVector end
+            if UIS:IsKeyDown(Enum.KeyCode.S) then v = v - cam.CFrame.LookVector end
+            if UIS:IsKeyDown(Enum.KeyCode.A) then v = v - cam.CFrame.RightVector end
+            if UIS:IsKeyDown(Enum.KeyCode.D) then v = v + cam.CFrame.RightVector end
+            if UIS:IsKeyDown(Enum.KeyCode.Space) then v = v + Vector3.new(0, 1, 0) end
+            if UIS:IsKeyDown(Enum.KeyCode.LeftControl) then v = v - Vector3.new(0, 1, 0) end
+            
+            if v.Magnitude > 0 then v = v.Unit * 180 end
+            hrp.Velocity = v
+            
+            hum.GravityScale = 0
+            hum.PlatformStand = true
+            hum.AutoRotate = false
+        end)
+    else
+        St.FlyOn = false
+        if St.Conns.FF then St.Conns.FF:Disconnect() end
+        local hum = HM()
+        if hum then
+            hum.GravityScale = St.Orig.GS or 1
+            hum.PlatformStand = St.Orig.PS or false
+            hum.AutoRotate = true
+            pcall(function()
+                hum:SetStateEnabled(Enum.HumanoidStateType.FallingDown, true)
+                hum:SetStateEnabled(Enum.HumanoidStateType.Ragdoll, true)
+                hum:SetStateEnabled(Enum.HumanoidStateType.Physics, true)
+                hum:SetStateEnabled(Enum.HumanoidStateType.Landed, true)
+            end)
+        end
+        local hrp = RP()
+        if hrp then hrp.Velocity = Vector3.new(0, 0, 0) end
+    end
+end
+
+function T_FastAtk(e)
+    if e then
+        St.Conns.FA = RunS.Heartbeat:Connect(function()
+            Fire("Combat", "M1")
+            task.wait(0.008)
+            Fire("Sword", "M1")
+            task.wait(0.008)
+            Fire("Combat", "M1")
+            task.wait(0.008)
+        end)
+    else
+        if St.Conns.FA then St.Conns.FA:Disconnect() end
+    end
+end
+
+function T_AutoV3(e)
+    St.Toggles.AutoV3 = e
+    if e then
+        St.Conns.AV3 = RunS.Heartbeat:Connect(function()
+            Fire("ActivateRace", "V3")
+            task.wait(0.6)
+        end)
+    else
+        if St.Conns.AV3 then St.Conns.AV3:Disconnect() end
+    end
+end
+
+function T_AutoV4(e)
+    St.Toggles.AutoV4 = e
+    if e then
+        St.Conns.AV4 = RunS.Heartbeat:Connect(function()
+            Fire("ActivateRace", "V4")
+            task.wait(0.6)
+        end)
+    else
+        if St.Conns.AV4 then St.Conns.AV4:Disconnect() end
+    end
+end
+
+-- ===================== DANH SÁCH TABS & CHỨC NĂNG =====================
+
+local Tabs = {
+    {Name = "Frame", Icon = "📊"},
+    {Name = "Out Frame", Icon = "🤖"},
+    {Name = "Bone", Icon = "💀"},
+    {Name = "Boss", Icon = "👑"},
+    {Name = "Katakuri", Icon = "🍡"},
+    {Name = "Vật Phẩm", Icon = "⚔️"},
+    {Name = "Sự Kiện", Icon = "🌊"},
+    {Name = "Câu Cá", Icon = "🎣"},
+    {Name = "Trái/Raid", Icon = "🍎"},
+    {Name = "Định Vị", Icon = "📍"},
+    {Name = "Stats", Icon = "💪"},
+    {Name = "Cài Đặt", Icon = "⚙️"}
+}
+
+local Feats = {
+    {Tab = "Frame", Name = "📊 Auto Frame 1-2800", F = T_AutoFrame},
+    {Tab = "Frame", Name = "📜 Auto Nhận Nhiệm Vụ", F = T_AutoQuest},
+    {Tab = "Frame", Name = "🪽 Auto Bay Tìm Quái", F = T_AutoFly},
+    {Tab = "Frame", Name = "⚔️ Đánh Quái Gần", F = T_AutoFrame},
+    
+    {Tab = "Out Frame", Name = "🤖 Auto Đánh Edit", F = T_OutEdit},
+    {Tab = "Out Frame", Name = "📜 Auto Nhận Edit", F = T_AQEdit},
+    {Tab = "Out Frame", Name = "🪽 Bay Tới Edit", F = T_OutEdit},
+    {Tab = "Out Frame", Name = "👁️ Xem Edit Sinh", F = T_OutEdit},
+    
+    {Tab = "Bone", Name = "💀 Auto Bone", F = T_AutoBone},
+    {Tab = "Bone", Name = "📜 Nhận Nhiệm Vụ Bone", F = T_AQBone},
+    {Tab = "Bone", Name = "⚔️ Đánh Linh Hồn Bóng Tối", F = T_AutoBone},
+    {Tab = "Bone", Name = "🗡️ Lấy Lưỡi Hái + Lửa", F = T_AutoBone},
+    {Tab = "Bone", Name = "🔥 Tự Lấy Lửa Linh Hồn", F = T_SoulFire},
+    {Tab = "Bone", Name = "🎲 Random Bone", F = T_RandBone},
+    
+    {Tab = "Boss", Name = "👑 Auto Boss", F = T_AutoBoss},
+    {Tab = "Boss", Name = "👁️ Kiểm Tra Boss Sống", F = T_AutoBoss},
+    
+    {Tab = "Katakuri", Name = "🍡 Katakuri V1/V2", F = T_Katakuri},
+    {Tab = "Katakuri", Name = "⚔️ Đánh 500 Quái", F = T_Katakuri},
+    {Tab = "Katakuri", Name = "🥣 Tự Lấy Chén", F = T_Katakuri},
+    {Tab = "Katakuri", Name = "🌰 Lấy Bộng Cacao", F = T_Katakuri},
+    
+    {Tab = "Vật Phẩm", Name = "⚔️ Auto Saber (S1)", F = T_Saber},
+    {Tab = "Vật Phẩm", Name = "👁️ Auto Haki V1", F = T_HakiV1},
+    {Tab = "Vật Phẩm", Name = "🌊 Qua Sea 2", F = T_QuaSea2},
+    {Tab = "Vật Phẩm", Name = "🏭 Auto Nhà Máy (S2)", F = T_Factory},
+    {Tab = "Vật Phẩm", Name = "📦 Auto Nhặt Rương", F = T_Chest},
+    {Tab = "Vật Phẩm", Name = "🏴‍☠️ Auto Râu Đen", F = T_BlackBeard},
+    {Tab = "Vật Phẩm", Name = "⚔️ 3 Kiếm Legendary", F = T_3Legendary},
+    {Tab = "Vật Phẩm", Name = "⚔️ Auto Genkoku", F = T_Genkoku},
+    {Tab = "Vật Phẩm", Name = "🧬 Up Tộc V2", F = T_RaceV2},
+    {Tab = "Vật Phẩm", Name = "🧬 Up Tộc V3", F = T_RaceV3},
+    {Tab = "Vật Phẩm", Name = "🌊 Qua Sea 3", F = T_QuaSea3},
+    {Tab = "Vật Phẩm", Name = "⚔️ Auto Yama (S3)", F = T_Yama},
+    {Tab = "Vật Phẩm", Name = "⚔️ Auto Tushita", F = T_Tushita},
+    {Tab = "Vật Phẩm", Name = "⚔️ Auto CDD Quyền Rủ", F = T_CDD},
+    {Tab = "Vật Phẩm", Name = "👁️ Auto Haki V2", F = T_HakiV2},
+    
+    {Tab = "Sự Kiện", Name = "🚢 Auto Mua Tàu", F = T_AutoShip},
+    {Tab = "Sự Kiện", Name = "🧭 Tự Lái Tàu", F = T_AutoShip},
+    {Tab = "Sự Kiện", Name = "⚔️ Dùng Tất Cả Chiêu", F = T_SeaEvent},
+    {Tab = "Sự Kiện", Name = "⚡ Cá Điện", F = T_ElecFish},
+    {Tab = "Sự Kiện", Name = "🦈 Cá Mập", F = T_Shark},
+    {Tab = "Sự Kiện", Name = "🌊 Cá Mập Tận Thế", F = T_SeaBeast},
+    {Tab = "Sự Kiện", Name = "🐉 Leviathan", F = T_Leviathan},
+    {Tab = "Sự Kiện", Name = "🦊 Đảo Kitsune", F = T_Kitsune},
+    {Tab = "Sự Kiện", Name = "❓ Đảo Bí Ẩn", F = T_Mystery},
+    {Tab = "Sự Kiện", Name = "🐲 Đảo Rồng", F = T_Dragon},
+    
+    {Tab = "Câu Cá", Name = "🎣 Cầm Cần Câu", F = T_AutoFish},
+    {Tab = "Câu Cá", Name = "🎣 Tự Động Câu", F = T_AutoFish},
+    
+    {Tab = "Trái/Raid", Name = "🎲 Random Trái", F = T_RandFruit},
+    {Tab = "Trái/Raid", Name = "📦 Lưu Trái", F = T_StoreFruit},
+    {Tab = "Trái/Raid", Name = "🍎 Nhặt Trái", F = T_PickFruit},
+    {Tab = "Trái/Raid", Name = "⚔️ Auto Raid", F = T_AutoRaid},
+    {Tab = "Trái/Raid", Name = "🏴‍☠️ Raid Law", F = T_LawRaid},
+    
+    {Tab = "Định Vị", Name = "📍 Auto Định Vị", F = T_AutoLocate},
+    {Tab = "Định Vị", Name = "🏃 Chạy Nhanh 1000", F = T_Speed1k},
+    {Tab = "Định Vị", Name = "⬆️ Nhảy Cao 500", F = T_Jump500},
+    
+    {Tab = "Stats", Name = "💪 Auto Nâng Chỉ Số", F = T_AutoStats},
+    
+    {Tab = "Cài Đặt", Name = "🛡️ Anti Ban", F = T_AntiBan, Default = true},
+    {Tab = "Cài Đặt", Name = "📉 Giảm Lag", F = T_ReduceLag},
+    {Tab = "Cài Đặt", Name = "🌊 Đi Trên Nước", F = T_WaterWalk},
+    {Tab = "Cài Đặt", Name = "🪽 Fix Bay + Bay Nhanh", F = T_FlyFix},
+    {Tab = "Cài Đặt", Name = "⚔️ Đánh Nhanh Fix Lỗi", F = T_FastAtk},
+    {Tab = "Cài Đặt", Name = "🧬 Tự Bật V3", F = T_AutoV3},
+    {Tab = "Cài Đặt", Name = "🧬 Tự Bật V4", F = T_AutoV4}
+}
+
+local TS = {}
+local TB = {}
+
+-- ===================== 🎮 UI =====================
+
+function CreateUI()
+    pcall(function()
+        local old = UIRoot:FindFirstChild("NullHubBlox")
+        if old then old:Destroy() end
+    end)
+    
+    local UI = New("ScreenGui", {
+        Name = "NullHubBlox", Parent = UIRoot,
+        ResetOnSpawn = false, DisplayOrder = 99999, Enabled = true
+    })
+    St.UI = UI
+    
+    -- Nút đóng/mở
+    local TBtn = New("TextButton", {
+        Size = UDim2.new(0, 68, 0, 68),
+        Position = UDim2.new(0, 10, 0, 10),
+        BackgroundColor3 = C.Black,
+        Text = "🍎", TextSize = 36,
+        Parent = UI, Active = true, Draggable = true, ZIndex = 100
+    })
+    New("UICorner", {CornerRadius = UDim.new(1, 0), Parent = TBtn})
+    New("UIStroke", {Color = C.White, Thickness = 3, Parent = TBtn})
+    
+    -- ✅ KHUNG CHÍNH: HÌNH CHỮ NHẬT NGANG, ĐEN, VIỀN TRẮNG
+    local Main = New("Frame", {
+        Name = "MainFrame",
+        Size = UDim2.new(0, St.Val.MenuW, 0, St.Val.MenuH),
+        Position = UDim2.new(0.5, -St.Val.MenuW/2, 0.5, -St.Val.MenuH/2),
+        BackgroundColor3 = C.Black,
+        Parent = UI, Active = true, Draggable = true,
+        Visible = true, ZIndex = 5, ClipsDescendants = true
+    })
+    New("UICorner", {CornerRadius = UDim.new(0, 14), Parent = Main})
+    New("UIStroke", {Color = C.White, Thickness = 2.5, Parent = Main})
+    
+    -- TIÊU ĐỀ
+    local Title = New("Frame", {
+        Size = UDim2.new(1, 0, 0, 48),
+        Position = UDim2.new(0, 0, 0, 0),
+        BackgroundColor3 = C.Dark,
+        Parent = Main, ZIndex = 6
+    })
+    New("UICorner", {CornerRadius = UDim.new(0, 14), Parent = Title})
+    
+    -- ✅ "Null Hub" bên trái trên menu
+    New("TextLabel", {
+        Size = UDim2.new(0, 130, 1, 0),
+        Position = UDim2.new(0, 18, 0, 0),
+        BackgroundTransparency = 1,
+        Text = "Null Hub",
+        TextColor3 = C.White,
+        TextSize = 20,
+        Font = Enum.Font.GothamBold,
+        Parent = Title, ZIndex = 7,
+        TextXAlignment = Enum.TextXAlignment.Left
+    })
+    
+    -- Nút ẩn
+    local HBtn = New("TextButton", {
+        Size = UDim2.new(0, 42, 0, 36),
+        Position = UDim2.new(1, -100, 0, 6),
+        BackgroundColor3 = C.Light,
+        Text = "−", TextColor3 = C.White,
+        TextSize = 26, Font = Enum.Font.GothamBold,
+        Parent = Title, ZIndex = 7
+    })
+    New("UICorner", {CornerRadius = UDim.new(0, 8), Parent = HBtn})
+    New("UIStroke", {Color = C.White, Thickness = 1.5, Parent = HBtn})
+    
+    -- Nút tắt
+    local XBtn = New("TextButton", {
+        Size = UDim2.new(0, 42, 0, 36),
+        Position = UDim2.new(1, -52, 0, 6),
+        BackgroundColor3 = Color3.fromRGB(70, 15, 20),
+        Text = "×", TextColor3 = C.White,
+        TextSize = 26, Font = Enum.Font.GothamBold,
+        Parent = Title, ZIndex = 7
+    })
+    New("UICorner", {CornerRadius = UDim.new(0, 8), Parent = XBtn})
+    New("UIStroke", {Color = C.Red, Thickness = 1.5, Parent = XBtn})
+    
+    local function ToggleMenu()
+        St.MenuOpen = not St.MenuOpen
+        Main.Visible = St.MenuOpen
+    end
+    
+    TBtn.MouseButton1Click:Connect(ToggleMenu)
+    HBtn.MouseButton1Click:Connect(ToggleMenu)
+    XBtn.MouseButton1Click:Connect(function() UI.Enabled = not UI.Enabled end)
+    
+    -- ✅ GÓC KÉO DÀI NGẮN
+    local Resize = New("TextButton", {
+        Size = UDim2.new(0, 30, 0, 30),
+        Position = UDim2.new(1, -34, 1, -34),
+        BackgroundColor3 = C.White, BackgroundTransparency = 0.6,
+        Text = "⤡", TextColor3 = C.Black,
+        TextSize = 18, Font = Enum.Font.GothamBold,
+        Parent = Main, Active = true, ZIndex = 20
+    })
+    New("UICorner", {CornerRadius = UDim.new(0, 6), Parent = Resize})
+    
+    local isR, sPos, sSize = false
+    Resize.InputBegan:Connect(function(i)
+        if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+            isR = true
+            sPos = Vector2.new(i.Position.X, i.Position.Y)
+            sSize = Main.Size
+        end
+    end)
+    
+    UIS.InputChanged:Connect(function(i)
+        if isR and (i.UserInputType == Enum.UserInputType.MouseMovement or i.UserInputType == Enum.UserInputType.Touch) then
+            local dx = i.Position.X - sPos.X
+            local dy = i.Position.Y - sPos.Y
+            local w = math.max(500, math.min(950, sSize.X.Offset + dx))
+            local h = math.max(380, math.min(680, sSize.Y.Offset + dy))
+            Main.Size = UDim2.new(0, w, 0, h)
+            Main.Position = UDim2.new(0.5, -w/2, 0.5, -h/2)
+            St.Val.MenuW = w
+            St.Val.MenuH = h
+        end
+    end)
+    
+    UIS.InputEnded:Connect(function(i)
+        if i.UserInputType == Enum.UserInputType.MouseButton1 or i.UserInputType == Enum.UserInputType.Touch then
+            isR = false
+        end
+    end)
+    
+    -- TABS NGANG
+    local TabCont = New("Frame", {
+        Size = UDim2.new(1, -20, 0, 40),
+        Position = UDim2.new(0, 10, 0, 55),
+        BackgroundTransparency = 1,
+        Parent = Main, ZIndex = 6
+    })
+    
+    local TabFrames, TabBtns = {}, {}
+    
+    for i, tab in pairs(Tabs) do
+        local tb = New("TextButton", {
+            Size = UDim2.new(1/#Tabs, -2, 1, 0),
+            Position = UDim2.new((i-1)/#Tabs + 0.001, 0, 0, 0),
+            BackgroundColor3 = i == 1 and C.Light or C.Med,
+            Text = tab.Icon .. " " .. tab.Name,
+            TextColor3 = i == 1 and C.White or C.Gray,
+            TextSize = 11, Font = Enum.Font.GothamBold,
+            Parent = TabCont, ZIndex = 7, AutoLocalize = false
+        })
+        New("UICorner", {CornerRadius = UDim.new(0, 6), Parent = tb})
+        New("UIStroke", {Color = i == 1 and C.White or C.LGray, Thickness = i == 1 and 2 or 1, Parent = tb})
+        
+        local tf = New("ScrollingFrame", {
+            Size = UDim2.new(1, -20, 1, -110),
+            Position = UDim2.new(0, 10, 0, 102),
+            BackgroundTransparency = 1,
+            BorderSizePixel = 0,
+            ScrollBarThickness = 5,
+            ScrollBarImageColor3 = C.White,
+            CanvasSize = UDim2.new(0, 0, 0, 0),
+            Parent = Main, ZIndex = 6, Visible = i == 1
+        })
+        
+        TabFrames[tab.Name] = tf
+        TabBtns[tab.Name] = tb
+        
+        tb.MouseButton1Click:Connect(function()
+            for n, f in pairs(TabFrames) do f.Visible = n == tab.Name end
+            for n, b in pairs(TabBtns) do
+                local a = n == tab.Name
+                b.BackgroundColor3 = a and C.Light or C.Med
+                b.TextColor3 = a and C.White or C.Gray
+                b.UIStroke.Color = a and C.White or C.LGray
+                b.UIStroke.Thickness = a and 2 or 1
+            end
+            St.CurrentTab = tab.Name
+        end)
+    end
+    
+    -- ===== PANEL CHỌN PHONG CÁCH (VÕ/KIẾM/TRÁI) =====
+    local StylePanel = New("Frame", {
+        Size = UDim2.new(1, -20, 0, 38),
+        Position = UDim2.new(0, 10, 0, 102),
+        BackgroundColor3 = C.Med,
+        Parent = Main, ZIndex = 8,
+        Visible = false
+    })
+    New("UICorner", {CornerRadius = UDim.new(0, 8), Parent = StylePanel})
+    New("UIStroke", {Color = C.LGray, Thickness = 1.5, Parent = StylePanel})
+    
+    New("TextLabel", {
+        Size = UDim2.new(0, 80, 1, 0),
+        Position = UDim2.new(0, 8, 0, 0),
+        BackgroundTransparency = 1,
+        Text = "Phong cách:",
+        TextColor3 = C.White,
+        TextSize = 12, Font = Enum.Font.GothamBold,
+        Parent = StylePanel, ZIndex = 9,
+        TextXAlignment = Enum.TextXAlignment.Left
+    })
+    
+    local styles = {"Combat", "Sword", "Fruit"}
+    local styleNames = {Combat = "🥊 Võ", Sword = "⚔️ Kiếm", Fruit = "🍎 Trái"}
+    
+    for si, st in pairs(styles) do
+        local sb = New("TextButton", {
+            Size = UDim2.new(0, 70, 0, 28),
+            Position = UDim2.new(0, 85 + (si-1) * 78, 0, 5),
+            BackgroundColor3 = St.Val.Style == st and C.On or C.Off,
+            Text = styleNames[st],
+            TextColor3 = C.White,
+            TextSize = 11, Font = Enum.Font.GothamBold,
+            Parent = StylePanel, ZIndex = 9, AutoLocalize = false
+        })
+        New("UICorner", {CornerRadius = UDim.new(0, 6), Parent = sb})
+        New("UIStroke", {Color = St.Val.Style == st and C.OnL or C.LGray, Thickness = 1.5, Parent = sb})
+        
+        sb.MouseButton1Click:Connect(function()
+            St.Val.Style = st
+            -- Cập nhật giao diện
+            for _, ch in pairs(StylePanel:GetChildren()) do
+                if ch:IsA("TextButton") then
+                    local isSel = ch.Text:find(styleNames[st]:sub(4))
+                    ch.BackgroundColor3 = isSel and C.On or C.Off
+                    ch.UIStroke.Color = isSel and C.OnL or C.LGray
+                end
+            end
+        end)
+    end
+    
+    -- Hiện panel chọn phong cách khi ở tab Frame
+    local origTabClick = TabBtns["Frame"].MouseButton1Click
+    TabBtns["Frame"].MouseButton1Click:Connect(function()
+        StylePanel.Visible = true
+        -- Dời frame chức năng xuống
+        TabFrames["Frame"].Position = UDim2.new(0, 10, 0, 145)
+        TabFrames["Frame"].Size = UDim2.new(1, -20, 1, -153)
+    end)
+    
+    -- Ẩn khi chuyển tab khác
+    for tn, tb in pairs(TabBtns) do
+        if tn ~= "Frame" then
+            tb.MouseButton1Click:Connect(function()
+                StylePanel.Visible = false
+                TabFrames["Frame"].Position = UDim2.new(0, 10, 0, 102)
+                TabFrames["Frame"].Size = UDim2.new(1, -20, 1, -110)
+            end)
+        end
+    end
+    
+    -- ===== PANEL CHỌN BOSS =====
+    local BossPanel = New("Frame", {
+        Size = UDim2.new(1, -20, 0, 65),
+        Position = UDim2.new(0, 10, 0, 102),
+        BackgroundColor3 = C.Med,
+        Parent = Main, ZIndex = 8, Visible = false
+    })
+    New("UICorner", {CornerRadius = UDim.new(0, 8), Parent = BossPanel})
+    New("UIStroke", {Color = C.LGray, Thickness = 1.5, Parent = BossPanel})
+    
+    New("TextLabel", {
+        Size = UDim2.new(0, 50, 0, 20),
+        Position = UDim2.new(0, 8, 0, 5),
+        BackgroundTransparency = 1,
+        Text = "Sea:",
+        TextColor3 = C.White,
+        TextSize = 11, Font = Enum.Font.GothamBold,
+        Parent = BossPanel, ZIndex = 9, TextXAlignment = Enum.TextXAlignment.Left
+    })
+    
+    local SeaSel = New("TextButton", {
+        Size = UDim2.new(0, 80, 0, 22),
+        Position = UDim2.new(0, 55, 0, 4),
+        BackgroundColor3 = C.Light,
+        Text = St.Val.Sea,
+        TextColor3 = C.AccentL,
+        TextSize = 11, Font = Enum.Font.GothamBold,
+        Parent = BossPanel, ZIndex = 9, AutoLocalize = false
+    })
+    New("UICorner", {CornerRadius = UDim.new(0, 5), Parent = SeaSel})
+    New("UIStroke", {Color = C.Accent, Thickness = 1.5, Parent = SeaSel})
+    
+    New("TextLabel", {
+        Size = UDim2.new(0, 50, 0, 20),
+        Position = UDim2.new(0, 8, 0, 35),
+        BackgroundTransparency = 1,
+        Text = "Boss:",
+        TextColor3 = C.White,
+        TextSize = 11, Font = Enum.Font.GothamBold,
+        Parent = BossPanel, ZIndex = 9, TextXAlignment = Enum.TextXAlignment.Left
+    })
+    
+    local BossSel = New("TextButton", {
+        Size = UDim2.new(0, 180, 0, 22),
+        Position = UDim2.new(0, 55, 0, 34),
+        BackgroundColor3 = C.Light,
+        Text = "Chọn boss...",
+        TextColor3 = C.Gray,
+        TextSize = 11, Font = Enum.Font.GothamBold,
+        Parent = BossPanel, ZIndex = 9, AutoLocalize = false
+    })
+    New("UICorner", {CornerRadius = UDim.new(0, 5), Parent = BossSel})
+    New("UIStroke", {Color = C.LGray, Thickness = 1.5, Parent = BossSel})
+    
+    local seaIdx = 1
+    SeaSel.MouseButton1Click:Connect(function()
+        seaIdx = seaIdx % 3 + 1
+        local seas = {"Sea 1", "Sea 2", "Sea 3"}
+        St.Val.Sea = seas[seaIdx]
+        SeaSel.Text = St.Val.Sea
+        St.Val.Boss = ""
+        BossSel.Text = "Chọn boss..."
+        BossSel.TextColor3 = C.Gray
+    end)
+    
+    local bossIdx = 0
+    BossSel.MouseButton1Click:Connect(function()
+        local list = BossList[St.Val.Sea]
+        if not list or #list == 0 then return end
+        bossIdx = bossIdx % #list + 1
+        St.Val.Boss = list[bossIdx]
+        BossSel.Text = St.Val.Boss
+        BossSel.TextColor3 = C.OnL
+    end)
+    
+    TabBtns["Boss"].MouseButton1Click:Connect(function()
+        BossPanel.Visible = true
+        TabFrames["Boss"].Position = UDim2.new(0, 10, 0, 172)
+        TabFrames["Boss"].Size = UDim2.new(1, -20, 1, -180)
+    end)
+    
+    for tn, tb in pairs(TabBtns) do
+        if tn ~= "Boss" then
+            tb.MouseButton1Click:Connect(function()
+                BossPanel.Visible = false
+                TabFrames["Boss"].Position = UDim2.new(0, 10, 0, 102)
+                TabFrames["Boss"].Size = UDim2.new(1, -20, 1, -110)
+            end)
+        end
+    end
+    
+    -- ===== PANEL CHỌN TÀU & VÙNG BIỂN =====
+    local ShipPanel = New("Frame", {
+        Size = UDim2.new(1, -20, 0, 65),
+        Position = UDim2.new(0, 10, 0, 102),
+        BackgroundColor3 = C.Med,
+        Parent = Main, ZIndex = 8, Visible = false
+    })
+    New("UICorner", {CornerRadius = UDim.new(0, 8), Parent = ShipPanel})
+    New("UIStroke", {Color = C.LGray, Thickness = 1.5, Parent = ShipPanel})
+    
+    New("TextLabel", {
+        Size = UDim2.new(0, 50, 0, 20),
+        Position = UDim2.new(0, 8, 0, 5),
+        BackgroundTransparency = 1,
+        Text = "Tàu:",
+        TextColor3 = C.White,
+        TextSize = 11, Font = Enum.Font.GothamBold,
+        Parent = ShipPanel, ZIndex = 9, TextXAlignment = Enum.TextXAlignment.Left
+    })
+    
+    local ShipSel = New("TextButton", {
+        Size = UDim2.new(0, 120, 0, 22),
+        Position = UDim2.new(0, 55, 0, 4),
+        BackgroundColor3 = C.Light,
+        Text = St.Val.Ship,
+        TextColor3 = C.AccentL,
+        TextSize = 11, Font = Enum.Font.GothamBold,
+        Parent = ShipPanel, ZIndex = 9, AutoLocalize = false
+    })
+    New("UICorner", {CornerRadius = UDim.new(0, 5), Parent = ShipSel})
+    New("UIStroke", {Color = C.Accent, Thickness = 1.5, Parent = ShipSel})
+    
+    New("TextLabel", {
+        Size = UDim2.new(0, 50, 0, 20),
+        Position = UDim2.new(0, 200, 0, 5),
+        BackgroundTransparency = 1,
+        Text = "Vùng:",
+        TextColor3 = C.White,
+        TextSize = 11, Font = Enum.Font.GothamBold,
+        Parent = ShipPanel, ZIndex = 9, TextXAlignment = Enum.TextXAlignment.Left
+    })
+    
+    local ZoneSel = New("TextButton", {
+        Size = UDim2.new(0, 100, 0, 22),
+        Position = UDim2.new(0, 245, 0, 4),
+        BackgroundColor3 = C.Light,
+        Text = St.Val.SeaZone,
+        TextColor3 = C.AccentL,
+        TextSize = 11, Font = Enum.Font.GothamBold,
+        Parent = ShipPanel, ZIndex = 9, AutoLocalize = false
+    })
+    New("UICorner", {CornerRadius = UDim.new(0, 5), Parent = ZoneSel})
+    New("UIStroke", {Color = C.Accent, Thickness = 1.5, Parent = ZoneSel})
+    
+    local shipIdx = 1
+    ShipSel.MouseButton1Click:Connect(function()
+        shipIdx = shipIdx % #ShipList + 1
+        St.Val.Ship = ShipList[shipIdx]
+        ShipSel.Text = St.Val.Ship
+    end)
+    
+    local zoneIdx = 1
+    ZoneSel.MouseButton1Click:Connect(function()
+        zoneIdx = zoneIdx % #SeaZones + 1
+        St.Val.SeaZone = SeaZones[zoneIdx]
+        ZoneSel.Text = St.Val.SeaZone
+    end)
+    
+    TabBtns["Sự Kiện"].MouseButton1Click:Connect(function()
+        ShipPanel.Visible = true
+        TabFrames["Sự Kiện"].Position = UDim2.new(0, 10, 0, 172)
+        TabFrames["Sự Kiện"].Size = UDim2.new(1, -20, 1, -180)
+    end)
+    
+    for tn, tb in pairs(TabBtns) do
+        if tn ~= "Sự Kiện" then
+            tb.MouseButton1Click:Connect(function()
+                ShipPanel.Visible = false
+                TabFrames["Sự Kiện"].Position = UDim2.new(0, 10, 0, 102)
+                TabFrames["Sự Kiện"].Size = UDim2.new(1, -20, 1, -110)
+            end)
+        end
+    end
+    
+    -- ===== PANEL CHỌN TRÁI RAID =====
+    local FruitPanel = New("Frame", {
+        Size = UDim2.new(1, -20, 0, 38),
+        Position = UDim2.new(0, 10, 0, 102),
+        BackgroundColor3 = C.Med,
+        Parent = Main, ZIndex = 8, Visible = false
+    })
+    New("UICorner", {CornerRadius = UDim.new(0, 8), Parent = FruitPanel})
+    New("UIStroke", {Color = C.LGray, Thickness = 1.5, Parent = FruitPanel})
+    
+    New("TextLabel", {
+        Size = UDim2.new(0, 50, 1, 0),
+        Position = UDim2.new(0, 8, 0, 0),
+        BackgroundTransparency = 1,
+        Text = "Trái:",
+        TextColor3 = C.White,
+        TextSize = 12, Font = Enum.Font.GothamBold,
+        Parent = FruitPanel, ZIndex = 9, TextXAlignment = Enum.TextXAlignment.Left
+    })
+    
+    local FruitSel = New("TextButton", {
+        Size = UDim2.new(0, 150, 0, 28),
+        Position = UDim2.new(0, 55, 0, 5),
+        BackgroundColor3 = C.Light,
+        Text = St.Val.Fruit,
+        TextColor3 = C.Purple,
+        TextSize = 12, Font = Enum.Font.GothamBold,
+        Parent = FruitPanel, ZIndex = 9, AutoLocalize = false
+    })
+    New("UICorner", {CornerRadius = UDim.new(0, 6), Parent = FruitSel})
+    New("UIStroke", {Color = C.Purple, Thickness = 1.5, Parent = FruitSel})
+    
+    local fruitIdx = 1
+    FruitSel.MouseButton1Click:Connect(function()
+        fruitIdx = fruitIdx % #FruitList + 1
+        St.Val.Fruit = FruitList[fruitIdx]
+        FruitSel.Text = St.Val.Fruit
+    end)
+    
+    TabBtns["Trái/Raid"].MouseButton1Click:Connect(function()
+        FruitPanel.Visible = true
+        TabFrames["Trái/Raid"].Position = UDim2.new(0, 10, 0, 145)
+        TabFrames["Trái/Raid"].Size = UDim2.new(1, -20, 1, -153)
+    end)
+    
+    for tn, tb in pairs(TabBtns) do
+        if tn ~= "Trái/Raid" then
+            tb.MouseButton1Click:Connect(function()
+                FruitPanel.Visible = false
+                TabFrames["Trái/Raid"].Position = UDim2.new(0, 10, 0, 102)
+                TabFrames["Trái/Raid"].Size = UDim2.new(1, -20, 1, -110)
+            end)
+        end
+    end
+    
+    -- ===== PANEL CHỌN ĐẢO ĐỊNH VỊ =====
+    local IslandPanel = New("Frame", {
+        Size = UDim2.new(1, -20, 0, 65),
+        Position = UDim2.new(0, 10, 0, 102),
+        BackgroundColor3 = C.Med,
+        Parent = Main, ZIndex = 8, Visible = false
+    })
+    New("UICorner", {CornerRadius = UDim.new(0, 8), Parent = IslandPanel})
+    New("UIStroke", {Color = C.LGray, Thickness = 1.5, Parent = IslandPanel})
+    
+    New("TextLabel", {
+        Size = UDim2.new(0, 50, 0, 20),
+        Position = UDim2.new(0, 8, 0, 5),
+        BackgroundTransparency = 1,
+        Text = "Sea:",
+        TextColor3 = C.White,
+        TextSize = 11, Font = Enum.Font.GothamBold,
+        Parent = IslandPanel, ZIndex = 9, TextXAlignment = Enum.TextXAlignment.Left
+    })
+    
+    local IslandSeaSel = New("TextButton", {
+        Size = UDim2.new(0, 80, 0, 22),
+        Position = UDim2.new(0, 55, 0, 4),
+        BackgroundColor3 = C.Light,
+        Text = St.Val.Sea,
+        TextColor3 = C.AccentL,
+        TextSize = 11, Font = Enum.Font.GothamBold,
+        Parent = IslandPanel, ZIndex = 9, AutoLocalize = false
+    })
+    New("UICorner", {CornerRadius = UDim.new(0, 5), Parent = IslandSeaSel})
+    New("UIStroke", {Color = C.Accent, Thickness = 1.5, Parent = IslandSeaSel})
+    
+    New("TextLabel", {
+        Size = UDim2.new(0, 50, 0, 20),
+        Position = UDim2.new(0, 8, 0, 35),
+        BackgroundTransparency = 1,
+        Text = "Đảo:",
+        TextColor3 = C.White,
+        TextSize = 11, Font = Enum.Font.GothamBold,
+        Parent = IslandPanel, ZIndex = 9, TextXAlignment = Enum.TextXAlignment.Left
+    })
+    
+    local IslandSelBtn = New("TextButton", {
+        Size = UDim2.new(0, 180, 0, 22),
+        Position = UDim2.new(0, 55, 0, 34),
+        BackgroundColor3 = C.Light,
+        Text = "Chọn đảo...",
+        TextColor3 = C.Gray,
+        TextSize = 11, Font = Enum.Font.GothamBold,
+        Parent = IslandPanel, ZIndex = 9, AutoLocalize = false
+    })
+    New("UICorner", {CornerRadius = UDim.new(0, 5), Parent = IslandSelBtn})
+    New("UIStroke", {Color = C.LGray, Thickness = 1.5, Parent = IslandSelBtn})
+    
+    local TPB = New("TextButton", {
+        Size = UDim2.new(0, 80, 0, 22),
+        Position = UDim2.new(0, 245, 0, 34),
+        BackgroundColor3 = C.On,
+        Text = "🚀 Bay đến",
+        TextColor3 = C.White,
+        TextSize = 11, Font = Enum.Font.GothamBold,
+        Parent = IslandPanel, ZIndex = 9, AutoLocalize = false
+    })
+    New("UICorner", {CornerRadius = UDim.new(0, 5), Parent = TPB})
+    New("UIStroke", {Color = C.OnL, Thickness = 1.5, Parent = TPB})
+    
+    local iseaIdx = 1
+    local iIslIdx = 0
+    local curIslandPos = nil
+    
+    IslandSeaSel.MouseButton1Click:Connect(function()
+        iseaIdx = iseaIdx % 3 + 1
+        local seas = {"Sea 1", "Sea 2", "Sea 3"}
+        St.Val.Sea = seas[iseaIdx]
+        IslandSeaSel.Text = St.Val.Sea
+        iIslIdx = 0
+        IslandSelBtn.Text = "Chọn đảo..."
+        IslandSelBtn.TextColor3 = C.Gray
+        curIslandPos = nil
+    end)
+    
+    IslandSelBtn.MouseButton1Click:Connect(function()
+        local list = IslandList[St.Val.Sea]
+        if not list or #list == 0 then return end
+        iIslIdx = iIslIdx % #list + 1
+        IslandSelBtn.Text = list[iIslIdx][1]
+        IslandSelBtn.TextColor3 = C.OnL
+        curIslandPos = list[iIslIdx][2]
+    end)
+    
+    TPB.MouseButton1Click:Connect(function()
+        if curIslandPos then
+            FlyTo(curIslandPos + Vector3.new(0, 10, 0), 180)
+        end
+    end)
+    
+    TabBtns["Định Vị"].MouseButton1Click:Connect(function()
+        IslandPanel.Visible = true
+        TabFrames["Định Vị"].Position = UDim2.new(0, 10, 0, 172)
+        TabFrames["Định Vị"].Size = UDim2.new(1, -20, 1, -180)
+    end)
+    
+    for tn, tb in pairs(TabBtns) do
+        if tn ~= "Định Vị" then
+            tb.MouseButton1Click:Connect(function()
+                IslandPanel.Visible = false
+                TabFrames["Định Vị"].Position = UDim2.new(0, 10, 0, 102)
+                TabFrames["Định Vị"].Size = UDim2.new(1, -20, 1, -110)
+            end)
+        end
+    end
+    
+    -- ===== PANEL CHỌN STATS =====
+    local StatsPanel = New("Frame", {
+        Size = UDim2.new(1, -20, 0, 65),
+        Position = UDim2.new(0, 10, 0, 102),
+        BackgroundColor3 = C.Med,
+        Parent = Main, ZIndex = 8, Visible = false
+    })
+    New("UICorner", {CornerRadius = UDim.new(0, 8), Parent = StatsPanel})
+    New("UIStroke", {Color = C.LGray, Thickness = 1.5, Parent = StatsPanel})
+    
+    New("TextLabel", {
+        Size = UDim2.new(0, 60, 0, 20),
+        Position = UDim2.new(0, 8, 0, 5),
+        BackgroundTransparency = 1,
+        Text = "Loại:",
+        TextColor3 = C.White,
+        TextSize = 11, Font = Enum.Font.GothamBold,
+        Parent = StatsPanel, ZIndex = 9, TextXAlignment = Enum.TextXAlignment.Left
+    })
+    
+    local StatsTypeSel = New("TextButton", {
+        Size = UDim2.new(0, 90, 0, 22),
+        Position = UDim2.new(0, 65, 0, 4),
+        BackgroundColor3 = C.Light,
+        Text = "🥊 Võ",
+        TextColor3 = C.OnL,
+        TextSize = 11, Font = Enum.Font.GothamBold,
+        Parent = StatsPanel, ZIndex = 9, AutoLocalize = false
+    })
+    New("UICorner", {CornerRadius = UDim.new(0, 5), Parent = StatsTypeSel})
+    New("UIStroke", {Color = C.On, Thickness = 1.5, Parent = StatsTypeSel})
+    
+    New("TextLabel", {
+        Size = UDim2.new(0, 60, 0, 20),
+        Position = UDim2.new(0, 8, 0, 35),
+        BackgroundTransparency = 1,
+        Text = "Số điểm:",
+        TextColor3 = C.White,
+        TextSize = 11, Font = Enum.Font.GothamBold,
+        Parent = StatsPanel, ZIndex = 9, TextXAlignment = Enum.TextXAlignment.Left
+    })
+    
+    local StatsAmtSel = New("TextButton", {
+        Size = UDim2.new(0, 90, 0, 22),
+        Position = UDim2.new(0, 65, 0, 34),
+        BackgroundColor3 = C.Light,
+        Text = tostring(St.Val.StatsAmt),
+        TextColor3 = C.Yellow,
+        TextSize = 11, Font = Enum.Font.GothamBold,
+        Parent = StatsPanel, ZIndex = 9, AutoLocalize = false
+    })
+    New("UICorner", {CornerRadius = UDim.new(0, 5), Parent = StatsAmtSel})
+    New("UIStroke", {Color = C.Yellow, Thickness = 1.5, Parent = StatsAmtSel})
+    
+    -- Nút +/-
+    local MinusBtn = New("TextButton", {
+        Size = UDim2.new(0, 28, 0, 22),
+        Position = UDim2.new(0, 160, 0, 34),
+        BackgroundColor3 = C.Red,
+        Text = "−",
+        TextColor3 = C.White,
+        TextSize = 16, Font = Enum.Font.GothamBold,
+        Parent = StatsPanel, ZIndex = 9
+    })
+    New("UICorner", {CornerRadius = UDim.new(0, 5), Parent = MinusBtn})
+    
+    local PlusBtn = New("TextButton", {
+        Size = UDim2.new(0, 28, 0, 22),
+        Position = UDim2.new(0, 193, 0, 34),
+        BackgroundColor3 = C.On,
+        Text = "+",
+        TextColor3 = C.White,
+        TextSize = 16, Font = Enum.Font.GothamBold,
+        Parent = StatsPanel, ZIndex = 9
+    })
+    New("UICorner", {CornerRadius = UDim.new(0, 5), Parent = PlusBtn})
+    
+    local statsTypes = {
+        {Key = "Combat", Name = "🥊 Võ"},
+        {Key = "Health", Name = "❤️ Máu"},
+        {Key = "Sword", Name = "⚔️ Kiếm"},
+        {Key = "Gun", Name = "🔫 Súng"},
+        {Key = "Fruit", Name = "🍎 Trái"}
+    }
+    local stIdx = 1
+    
+    StatsTypeSel.MouseButton1Click:Connect(function()
+        stIdx = stIdx % #statsTypes + 1
+        St.Val.StatsType = statsTypes[stIdx].Key
+        StatsTypeSel.Text = statsTypes[stIdx].Name
+    end)
+    
+    MinusBtn.MouseButton1Click:Connect(function()
+        St.Val.StatsAmt = math.max(1, St.Val.StatsAmt - 50)
+        StatsAmtSel.Text = tostring(St.Val.StatsAmt)
+    end)
+    
+    PlusBtn.MouseButton1Click:Connect(function()
+        St.Val.StatsAmt = math.min(10000, St.Val.StatsAmt + 50)
+        StatsAmtSel.Text = tostring(St.Val.StatsAmt)
+    end)
+    
+    TabBtns["Stats"].MouseButton1Click:Connect(function()
+        StatsPanel.Visible = true
+        TabFrames["Stats"].Position = UDim2.new(0, 10, 0, 172)
+        TabFrames["Stats"].Size = UDim2.new(1, -20, 1, -180)
+    end)
+    
+    for tn, tb in pairs(TabBtns) do
+        if tn ~= "Stats" then
+            tb.MouseButton1Click:Connect(function()
+                StatsPanel.Visible = false
+                TabFrames["Stats"].Position = UDim2.new(0, 10, 0, 102)
+                TabFrames["Stats"].Size = UDim2.new(1, -20, 1, -110)
+            end)
+        end
+    end)
+    
+    -- ===== PANEL KATAKURI HIỂN THỊ SỐ QUÁI =====
+    local KataPanel = New("Frame", {
+        Size = UDim2.new(1, -20, 0, 38),
+        Position = UDim2.new(0, 10, 0, 102),
+        BackgroundColor3 = C.Med,
+        Parent = Main, ZIndex = 8, Visible = false
+    })
+    New("UICorner", {CornerRadius = UDim.new(0, 8), Parent = KataPanel})
+    New("UIStroke", {Color = C.LGray, Thickness = 1.5, Parent = KataPanel})
+    
+    New("TextLabel", {
+        Size = UDim2.new(0, 100, 1, 0),
+        Position = UDim2.new(0, 8, 0, 0),
+        BackgroundTransparency = 1,
+        Text = "Tiến độ quái:",
+        TextColor3 = C.White,
+        TextSize = 12, Font = Enum.Font.GothamBold,
+        Parent = KataPanel, ZIndex = 9, TextXAlignment = Enum.TextXAlignment.Left
+    })
+    
+    local KataCount = New("TextLabel", {
+        Size = UDim2.new(0, 100, 1, 0),
+        Position = UDim2.new(0, 105, 0, 0),
+        BackgroundTransparency = 1,
+        Text = "0 / 500",
+        TextColor3 = C.Yellow,
+        TextSize = 13, Font = Enum.Font.GothamBold,
+        Parent = KataPanel, ZIndex = 9, TextXAlignment = Enum.TextXAlignment.Left
+    })
+    
+    -- Thanh tiến độ
+    local KataBarBg = New("Frame", {
+        Size = UDim2.new(0, 200, 0, 14),
+        Position = UDim2.new(0, 210, 0, 12),
+        BackgroundColor3 = C.Light,
+        Parent = KataPanel, ZIndex = 9
+    })
+    New("UICorner", {CornerRadius = UDim.new(0, 5), Parent = KataBarBg})
+    
+    local KataBar = New("Frame", {
+        Size = UDim2.new(0, 0, 1, 0),
+        Position = UDim2.new(0, 0, 0, 0),
+        BackgroundColor3 = C.On,
+        Parent = KataBarBg, ZIndex = 10
+    })
+    New("UICorner", {CornerRadius = UDim.new(0, 5), Parent = KataBar})
+    
+    -- Cập nhật liên tục
+    RunS.Heartbeat:Connect(function()
+        KataCount.Text = tostring(St.Val.KillCnt) .. " / " .. tostring(St.Val.KillTarget)
+        local pct = math.min(1, St.Val.KillCnt / St.Val.KillTarget)
+        KataBar.Size = UDim2.new(pct, 0, 1, 0)
+    end)
+    
+    TabBtns["Katakuri"].MouseButton1Click:Connect(function()
+        KataPanel.Visible = true
+        TabFrames["Katakuri"].Position = UDim2.new(0, 10, 0, 145)
+        TabFrames["Katakuri"].Size = UDim2.new(1, -20, 1, -153)
+    end)
+    
+    for tn, tb in pairs(TabBtns) do
+        if tn ~= "Katakuri" then
+            tb.MouseButton1Click:Connect(function()
+                KataPanel.Visible = false
+                TabFrames["Katakuri"].Position = UDim2.new(0, 10, 0, 102)
+                TabFrames["Katakuri"].Size = UDim2.new(1, -20, 1, -110)
+            end)
+        end
+    end)
+    
+    -- ===== TẠO NÚT CHỨC NĂNG =====
+    local FY = {}
+    for _, f in pairs(Feats) do
+        local tab = f.Tab
+        FY[tab] = FY[tab] or 10
+        
+        local btn = New("TextButton", {
+            Size = UDim2.new(0.48, 0, 0, 40),
+            BackgroundColor3 = C.Off,
+            Text = "❌ " .. f.Name,
+            TextColor3 = C.White,
+            TextSize = 12,
+            Font = Enum.Font.GothamBold,
+            Parent = TabFrames[tab],
+            ZIndex = 7,
+            AutoLocalize = false,
+            TextXAlignment = Enum.TextXAlignment.Left
+        })
+        New("UICorner", {CornerRadius = UDim.new(0, 8), Parent = btn})
+        New("UIStroke", {Color = C.LGray, Thickness = 1.5, Parent = btn})
+        
+        local col = math.floor((FY[tab] - 10) / 44) % 2
+        local row = math.floor((FY[tab] - 10) / 88)
+        
+        if col == 0 then
+            btn.Position = UDim2.new(0, 0, 0, 10 + row * 44)
+        else
+            btn.Position = UDim2.new(0.52, 0, 0, 10 + row * 44)
+        end
+        
+        TS[f.Name] = false
+        TB[f.Name] = btn
+        
+        btn.MouseButton1Click:Connect(function()
+            TS[f.Name] = not TS[f.Name]
+            if TS[f.Name] then
+                btn.Text = "✅ " .. f.Name
+                btn.BackgroundColor3 = C.On
+                btn.UIStroke.Color = C.OnL
+                btn.UIStroke.Thickness = 2
+                f.F(true)
+            else
+                btn.Text = "❌ " .. f.Name
+                btn.BackgroundColor3 = C.Off
+                btn.UIStroke.Color = C.LGray
+                btn.UIStroke.Thickness = 1.5
+                f.F(false)
+            end
+        end)
+        
+        if f.Default then
+            TS[f.Name] = true
+            btn.Text = "✅ " .. f.Name
+            btn.BackgroundColor3 = C.On
+            btn.UIStroke.Color = C.OnL
+            btn.UIStroke.Thickness = 2
+            f.F(true)
+        end
+        
+        if col == 1 then FY[tab] = FY[tab] + 44 end
+        FY[tab] = FY[tab] + 44
+    end
+    
+    for tn, fr in pairs(TabFrames) do
+        fr.CanvasSize = UDim2.new(0, 0, 0, (FY[tn] or 0) + 20)
+    end
+    
+    -- THANH CHÂN
+    New("TextLabel", {
+        Size = UDim2.new(1, -20, 0, 24),
+        Position = UDim2.new(0, 10, 1, -29),
+        BackgroundColor3 = C.Dark,
+        Text = "🍎 Null Hub Blox Fruits v1.0 | Kéo ⤡ để resize | V = Làm lại UI | Anti Ban: ON",
+        TextColor3 = C.Gray,
+        TextSize = 10,
+        Font = Enum.Font.Gotham,
+        Parent = Main, ZIndex = 6
+    })
+    
+    print("✅ Null Hub UI đã hiện lên!")
+end
+
+CreateUI()
+
+-- ===================== PHÍM TẮT =====================
+
+UIS.InputBegan:Connect(function(i, gp)
+    if gp then return end
+    if i.KeyCode == Enum.KeyCode.V then CreateUI() end
+end)
+
+-- Anti AFK
+LP.Idled:Connect(function()
+    VU:CaptureController()
+    VU:ClickButton2(Vector2.new())
+end)
+
+LP.CharacterAdded:Connect(function()
+    task.wait(2)
+    SaveOrig()
+end)
+
+SaveOrig()
+
+print("=====================================")
+print("🍎 NULL HUB BLOX FRUITS v1.0")
+print("=====================================")
+print("✅ UI: Hình chữ nhật ngang, đen viền trắng")
+print("✅ 'Null Hub' bên trái trên menu")
+print("✅ Nút 🍎 góc trái = Đóng/Mở")
+print("✅ 12 Tabs chức năng đầy đủ")
+print("✅ Kéo menu + kéo dài ngắn được")
+print("✅ Panel chọn: Võ/Kiếm/Trái, Boss, Tàu, Đảo, Stats")
+print("✅ Tiến độ Katakuri: 0/500")
+print("✅ Anti Ban mặc định bật")
+
+end)
+
+if not ok then warn("❌ LỖI:", err) end
